@@ -243,8 +243,14 @@ const sendRequest = () => {
       'maxRetries': globalConfig.eventBatchingMaxRetries
    };
 
+   const requestOptions = {
+      headers: globalConfig.requestHeaders || [],
+      credentials: globalConfig.requestCredentials || 'include',
+      addKeepaliveHeader: globalConfig.addKeepaliveHeader !== false && globalConfig.addKeepaliveHeader !== 'false'
+   };
+   const customRequest = requestOptions.headers.length > 0 || requestOptions.credentials !== 'include' || !requestOptions.addKeepaliveHeader;
    const jsonTagSendData = callInWindow(
-      'jsonTagSendData',
+      customRequest ? 'jsonTagSendDataWithOptions' : 'jsonTagSendData',
       url,
       payload,
       globalConfig.enableGzip === 'false' ? false : globalConfig.enableGzip,
@@ -254,7 +260,8 @@ const sendRequest = () => {
       globalConfig.addCommonData,
       globalConfig.xGtmServerPreviewToken,
       globalConfig.enableBase64Fallback,
-      batchOptions
+      batchOptions,
+      requestOptions
    );
 
    if(jsonTagSendData){
@@ -335,6 +342,45 @@ ___WEB_PERMISSIONS___
                   {
                     "type": 8,
                     "boolean": true
+                  },
+                  {
+                    "type": 8,
+                    "boolean": true
+                  }
+                ]
+              },
+              {
+                "type": 3,
+                "mapKey": [
+                  {
+                    "type": 1,
+                    "string": "key"
+                  },
+                  {
+                    "type": 1,
+                    "string": "read"
+                  },
+                  {
+                    "type": 1,
+                    "string": "write"
+                  },
+                  {
+                    "type": 1,
+                    "string": "execute"
+                  }
+                ],
+                "mapValue": [
+                  {
+                    "type": 1,
+                    "string": "jsonTagSendDataWithOptions"
+                  },
+                  {
+                    "type": 8,
+                    "boolean": true
+                  },
+                  {
+                    "type": 8,
+                    "boolean": false
                   },
                   {
                     "type": 8,
