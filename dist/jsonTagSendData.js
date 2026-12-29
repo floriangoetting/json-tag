@@ -185,6 +185,17 @@
             }, queue.options.delay);
         };
 
+        // The server has accepted the events at this point. Problems with reading the
+        // response must not return null, because null puts a batch back into the queue.
+        async function handleAcceptedResponse(response) {
+            try {
+                pushResponseToDataLayer(await response.json(), dataLayerOptions);
+            } catch (error) {
+                console.log(error);
+            }
+            return true;
+        }
+
         async function sendPayload(payload) {
             const isWebKit = /AppleWebKit/i.test(navigator.userAgent) && !/Chrome|OPR|Edge|SamsungBrowser|Android/i.test(navigator.userAgent); // WebKit has issues with compressionStream :/
             const isFetchKeepaliveSupported = 'keepalive' in new Request(''); // see https://gist.github.com/paulcollett/a9294ab8290626cad2e2cee9b45fa1b3
@@ -240,9 +251,7 @@
                         throw new Error('HTTP-Error! Status: ' + response.status);
                     }
 
-                    const data = await response.json();
-                    pushResponseToDataLayer(data, dataLayerOptions);
-                    return data;
+                    return await handleAcceptedResponse(response);
                 } catch (error) {
                     console.log(error);
                     return null;
@@ -278,9 +287,7 @@
                             throw new Error('HTTP-Error! Status: ' + response.status);
                         }
 
-                        const data = await response.json();
-                        pushResponseToDataLayer(data, dataLayerOptions);
-                        return data;
+                        return await handleAcceptedResponse(response);
                     } catch (error) {
                         console.log(error);
                         return null;
