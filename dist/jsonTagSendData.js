@@ -218,10 +218,13 @@
                 console.log('[JSON Tag] HTTP status: ' + response.status);
                 return response.status === 408 || response.status === 429 || response.status >= 500 ? null : false;
             }
-            // A successful empty or non-JSON response must not resend an accepted event.
-            let data;
-            try { data = await response.json(); } catch { data = undefined; }
-            pushResponseToDataLayer(data, dataLayerOptions);
+            // The server has accepted the events. An unreadable response or a failing
+            // data layer push must not resend them.
+            try {
+                pushResponseToDataLayer(await response.json(), dataLayerOptions);
+            } catch (error) {
+                console.log('[JSON Tag] Response could not be pushed to the data layer.');
+            }
             return true;
         }
 

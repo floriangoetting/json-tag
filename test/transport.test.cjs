@@ -75,6 +75,16 @@ for (const file of ['dist/jsonTagSendData.js','dist/jsonTagSendData-min.js']) {
       if(retry) assert.equal(h.requests[0].body,h.requests[1].body);
     }
   });
+  test(`${file}: accepted batch is not resent when the data layer push throws`,async()=>{
+    const h=harness(file,[200]);h.window.dataLayer={push(){throw new Error('push failed');}};
+    h.send({},'fetch',{enabled:true,delay:0,maxRetries:3});await h.drain();assert.equal(h.requests.length,1);
+  });
+  test(`${file}: empty or non-JSON response pushes no response event`,async()=>{
+    for(const response of [204,'invalid-json']) {
+      const h=harness(file,[response]);h.send({},'fetch',{enabled:true,delay:0,maxRetries:3});await h.drain();
+      assert.equal(h.requests.length,1);assert.equal((h.window.dataLayer||[]).length,0,String(response));
+    }
+  });
   test(`${file}: invalid headers fail synchronously without leaking values`,async()=>{
     for(const headers of [[{name:'Cookie',value:'SECRET'}],[{name:'Content-Type',value:'SECRET'}],[{name:'Authorization',value:'SECRET\r\nx:y'}],[{name:'X-Test',value:'a'},{name:'x-test',value:'SECRET'}]]) {
       const h=harness(file);assert.equal(h.send({headers}),false);await tick();assert.equal(h.requests.length,0);assert.ok(!JSON.stringify(h.logs).includes('SECRET'));
