@@ -5,6 +5,10 @@ const makeTableMap = require( 'makeTableMap' );
 const encodeUri = require( 'encodeUri' );
 const logToConsole = require( 'logToConsole' );
 const getTimestampMillis = require('getTimestampMillis');
+const makeNumber = require('makeNumber');
+
+// Oldest library version that works with all features of this template.
+const requiredLibraryVersion = '2.1.0';
 
 const getGlobalConfiguration = () => {
   if ( data.globalConfig === 'select' ) return {};
@@ -44,6 +48,16 @@ const buildPayload = () => {
    return eventData;
 };
 
+const isOlderVersion = (version, requiredVersion) => {
+   const versionParts = version.split('.');
+   const requiredParts = requiredVersion.split('.');
+   for (let i = 0; i < requiredParts.length; i++) {
+      const difference = makeNumber(versionParts[i]) - makeNumber(requiredParts[i]);
+      if (difference !== 0) return difference < 0;
+   }
+   return false;
+};
+
 const sendRequest = () => {
    const url = encodeUri( globalConfig.endpointHostname + globalConfig.endpointPath );
    const payload = buildPayload();
@@ -63,9 +77,9 @@ const sendRequest = () => {
       credentials: globalConfig.requestCredentials || 'include',
       addKeepaliveHeader: globalConfig.addKeepaliveHeader !== false && globalConfig.addKeepaliveHeader !== 'false'
    };
-   const customRequest = requestOptions.headers.length > 0 || requestOptions.credentials !== 'include' || !requestOptions.addKeepaliveHeader;
+
    const jsonTagSendData = callInWindow(
-      customRequest ? 'jsonTagSendDataWithOptions' : 'jsonTagSendData',
+      'jsonTagSendData',
       url,
       payload,
       globalConfig.enableGzip === 'false' ? false : globalConfig.enableGzip,
@@ -80,6 +94,10 @@ const sendRequest = () => {
    );
 
    if(jsonTagSendData){
+      // Libraries before 2.1.0 return true instead of their version.
+      if (jsonTagSendData === true || isOlderVersion(jsonTagSendData, requiredLibraryVersion)) {
+         logToConsole('[JSON Tag] Your JSON Tag Library is outdated. Please update it to version ' + requiredLibraryVersion + ' or newer.');
+      }
       data.gtmOnSuccess();
    } else {
       logToConsole('[JSON Tag] The JSON Tag could not be fired. Please make sure to Load the Tag Library and to use the most recent version.');

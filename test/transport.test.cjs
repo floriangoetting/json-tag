@@ -30,7 +30,7 @@ function harness(file, responses = [202]) {
 }
 for (const file of ['dist/jsonTagSendData.js','dist/jsonTagSendData-min.js']) {
   test(`${file}: original call keeps cookies, payload and JSON Client response`, async () => {
-    const h=harness(file); assert.equal(h.send(),true); await tick();
+    const h=harness(file); assert.match(h.send(),/^\d+\.\d+\.\d+$/); await tick();
     assert.equal(h.requests[0].credentials,'include');
     assert.deepEqual(JSON.parse(h.requests[0].body),{event_name:'page_view'});
     assert.equal(h.window.dataLayer[0].jsonclient.device_id,'device-test');
@@ -116,27 +116,35 @@ test('template source and request options agree with settings fields',()=>{
   assert.ok(JSON.stringify(params).includes('requestHeaders'));
   function run(globalConfig) {
     let call,ok=false,failed=false;
-    const api={Object, encodeUri:encodeURI, logToConsole(){},getTimestampMillis:()=>1,makeTableMap:()=>({}),callInWindow:(...args)=>{call=args;return true;}};
+    const api={Object, encodeUri:encodeURI, makeNumber:Number, logToConsole(){},getTimestampMillis:()=>1,makeTableMap:()=>({}),callInWindow:(...args)=>{call=args;return true;}};
     new Function('require','data',source)(name=>api[name], {globalConfig:{type:'jsontag',endpointHostname:'https://example.test',endpointPath:'/events',...globalConfig},eventName:'test',eventType:'custom',gtmOnSuccess:()=>{ok=true;},gtmOnFailure:()=>{failed=true;}});
     assert.ok(ok&&!failed);return call;
   }
   assert.equal(run({})[0],'jsonTagSendData');
-  const call=run(config);assert.equal(call[0],'jsonTagSendDataWithOptions');assert.equal(call[11].credentials,'omit');
-  const permissions=JSON.parse(section(tpl,'___WEB_PERMISSIONS___','___TESTS___'));
-  assert.ok(JSON.stringify(permissions).includes('jsonTagSendDataWithOptions'));
+  const call=run(config);assert.equal(call[0],'jsonTagSendData');assert.equal(call[11].credentials,'omit');
+  JSON.parse(section(tpl,'___WEB_PERMISSIONS___','___TESTS___'));
 });
-test('self-hosting and preloaded libraries need no version; new settings reject old libraries',()=>{
+test('self-hosted and preloaded libraries work, outdated libraries cause a warning',()=>{
   const source=fs.readFileSync(path.join(root,'source/source.js'),'utf8');
+  const cases=[[true,true],['2.0.9',true],['1.10.0',true],['2.1.0',false],['2.1.1',false],['2.10.0',false],['3.0.0',false]];
   for(const libraryHost of ['selfHosted','none']) {
-    for(const custom of [false,true]) {
-      let succeeded=false,failed=false,scriptUrl,legacyCalls=0;
-      const api={Object,encodeUri:encodeURI,logToConsole(){},getTimestampMillis:()=>1,makeTableMap:()=>({}),
-        injectScript:(url,success)=>{scriptUrl=url;success();},
-        callInWindow:(name)=>{if(name==='jsonTagSendData') {legacyCalls++;return true;} return undefined;}};
-      const globalConfig={type:'jsontag',libraryHost,libraryUrl:'https://shop.example/library.js',endpointHostname:'https://shop.example',endpointPath:'/events',...(custom?{requestHeaders:[{name:'Authorization',value:'Bearer TEST'}]}:{})};
+    for(const [returned,outdated] of [...cases,[undefined,false]]) {
+      let succeeded=false,failed=false,scriptUrl;const logs=[];
+      const api={Object,encodeUri:encodeURI,makeNumber:Number,logToConsole:message=>logs.push(message),getTimestampMillis:()=>1,makeTableMap:()=>({}),
+        injectScript:(url,success)=>{scriptUrl=url;success();},callInWindow:()=>returned};
+      const globalConfig={type:'jsontag',libraryHost,libraryUrl:'https://shop.example/library.js',endpointHostname:'https://shop.example',endpointPath:'/events'};
       new Function('require','data',source)(name=>api[name],{globalConfig,eventName:'test',gtmOnSuccess:()=>{succeeded=true;},gtmOnFailure:()=>{failed=true;}});
-      assert.equal(succeeded,!custom);assert.equal(failed,custom);assert.equal(legacyCalls,custom?0:1);
+      assert.equal(succeeded,returned!==undefined);assert.equal(failed,returned===undefined);
+      assert.equal(logs.some(message=>message.includes('outdated')),outdated,String(returned));
       assert.equal(scriptUrl,libraryHost==='selfHosted'?globalConfig.libraryUrl:undefined);
     }
   }
+});
+test('library and default version are not older than the version the template requires',()=>{
+  const number=version=>version.split('.').reduce((sum,part)=>sum*1000+Number(part),0);
+  const required=fs.readFileSync(path.join(root,'source/source.js'),'utf8').match(/requiredLibraryVersion = '([\d.]+)'/)[1];
+  for(const file of ['dist/jsonTagSendData.js','dist/jsonTagSendData-min.js']) assert.ok(number(harness(file).send())>=number(required),file);
+  const settings=fs.readFileSync(path.join(root,'../json-tag-variable/template.tpl'),'utf8');
+  const defaultVersion=settings.match(/"name": "libraryVersion"[\s\S]*?"defaultValue": "([\d.]+)"/)[1];
+  assert.ok(number(defaultVersion)>=number(required),`default ${defaultVersion}`);
 });

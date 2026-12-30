@@ -32,7 +32,7 @@ test('real browser: direct CORS ingestion and JSON Client cookies', {timeout:300
    await page.addScriptTag({path:path.join(__dirname,'../dist',file)});
    for(const method of ['fetch','fetchKeepalive','sendBeacon']) {
      const response=page.waitForResponse(r=>r.url()===address(ingestServer)+'/events'&&r.request().method()==='POST');
-     await page.evaluate(({url,method})=>window.jsonTagSendDataWithOptions(url,{event_name:'page_view',event_id:'test-id'},false,false,method,false,false,undefined,false,{enabled:false},{headers:[{name:'Authorization',value:'Bearer PUBLIC_TEST'},{name:'X-Schema-Version',value:'7'}],credentials:'omit',addKeepaliveHeader:false}),{url:address(ingestServer)+'/events',method});
+     await page.evaluate(({url,method})=>window.jsonTagSendData(url,{event_name:'page_view',event_id:'test-id'},false,false,method,false,false,undefined,false,{enabled:false},{headers:[{name:'Authorization',value:'Bearer PUBLIC_TEST'},{name:'X-Schema-Version',value:'7'}],credentials:'omit',addKeepaliveHeader:false}),{url:address(ingestServer)+'/events',method});
      assert.equal((await response).status(),202);assert.equal(seen.at(-1).headers.cookie,undefined);assert.equal(seen.at(-1).headers['x-keepalive-request'],undefined);
    }
    await page.evaluate(url=>window.jsonTagSendData(url,{event_name:'legacy'},false,{dataLayerName:'dataLayer',dataLayerEventName:'response'},'fetch',false,false,undefined,false,{enabled:false}),origin+'/client');

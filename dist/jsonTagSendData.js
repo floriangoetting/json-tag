@@ -1,4 +1,7 @@
 (function(w){
+    // Returned to the JSON Tag template, which warns about outdated libraries. Update it with every release.
+    const libraryVersion = '2.1.0';
+
     w.jsonTagSendData = function jsonTagSendData(url, origPayload, enableGzip, dataLayerOptions, sendMethod, cleanPayload, addCommonData, xGtmServerPreviewToken, enableBase64Fallback, batchOptions, requestOptions){
         // The optional last argument preserves the original positional API.
         const options = requestOptions || {};
@@ -422,9 +425,7 @@
         })();
 
         // static response for JSON Tag Template callInWindow which only supports synchronous functions
-        return true;
+        // libraries before 2.1.0 return true instead
+        return libraryVersion;
     };
-    // New templates use this entry point only for non-default request settings.
-    // With an older library callInWindow fails instead of silently dropping headers.
-    w.jsonTagSendDataWithOptions = w.jsonTagSendData;
 })(window);
