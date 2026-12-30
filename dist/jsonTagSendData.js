@@ -214,8 +214,13 @@
             }, queue.options.delay);
         };
 
+        // The return value tells flushQueue what to do with the batch:
+        // null = put it back into the queue and retry, true (sent) or false (dropped) = done.
         async function handleResponse(response) {
             if (!response.ok) {
+                // Retry only errors that can be temporary: 408 (timeout), 429 (too many requests)
+                // and 5xx (server errors). Other errors, such as 400 or 403, would most likely
+                // fail again, so these events are dropped.
                 return response.status === 408 || response.status === 429 || response.status >= 500 ? null : false;
             }
             // The server has accepted the events. An unreadable response or a failing
