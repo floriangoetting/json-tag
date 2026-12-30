@@ -163,9 +163,10 @@
         };
 
         const preparePayload = (payload) => {
-            let finalPayload = cleanPayload ? cleanEventData(payload) : payload;
+            // Queued events must not change with the original objects. cleanEventData already returns a copy.
+            let finalPayload = cleanPayload ? cleanEventData(payload) : JSON.parse(JSON.stringify(payload));
             finalPayload = addCommonData ? addCommonDataToPayload(finalPayload) : finalPayload;
-            return JSON.parse(JSON.stringify(finalPayload));
+            return finalPayload;
         };
 
         const normalizeQueueEntry = (entry) => {

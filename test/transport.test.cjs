@@ -72,6 +72,14 @@ for (const file of ['dist/jsonTagSendData.js','dist/jsonTagSendData-min.js']) {
     assert.deepEqual(JSON.parse(h.requests[0].body),[{event_name:'first'},{event_name:'second'}]);
     assert.equal(h.requests[1].headers.authorization,'B');
   });
+  test(`${file}: queued events keep nested values with and without cleaning`,async()=>{
+    for(const clean of [true,false]) {
+      const h=harness(file),payload={event_name:'x',cart:{total:1,items:[{sku:'a'}]}},original=JSON.stringify(payload);
+      h.window.jsonTagSendData('https://ingest.example/events',payload,false,false,'fetch',clean,false,undefined,false,{enabled:true,delay:0});
+      payload.cart.total=99;payload.cart.items[0].sku='changed';await h.drain();
+      assert.equal(h.requests[0].body,original,`cleanPayload ${clean}`);
+    }
+  });
   test(`${file}: permanent failures stop, transient failures retry unchanged IDs`,async()=>{
     for(const status of [400,401,403,422,408,429,500,'network',204,'invalid-json']) {
       const h=harness(file,[status,202]);h.send({},'fetch',{enabled:true,delay:0,maxRetries:1},{event_name:'test',event_id:'stable'});await h.drain();
