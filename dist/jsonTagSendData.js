@@ -249,7 +249,9 @@
             let effectiveSendMethod = sendMethod || 'fetch';
 
             if (sendMethod === 'sendBeacon') {
-                if (isNavigatorSendBeaconSupported && Object.keys(customHeaders).length === 0 && !xGtmServerPreviewToken && credentials === 'include') {
+                // sendBeacon cannot set headers, so the preview token is left out. It is only a
+                // debugging aid and must not change how events are sent.
+                if (isNavigatorSendBeaconSupported && Object.keys(customHeaders).length === 0 && credentials === 'include') {
                     effectiveSendMethod = 'sendBeacon';
                 } else if (isFetchKeepaliveSupported) {
                     effectiveSendMethod = 'fetchKeepalive';

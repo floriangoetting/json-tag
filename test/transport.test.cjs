@@ -47,6 +47,10 @@ for (const file of ['dist/jsonTagSendData.js','dist/jsonTagSendData-min.js']) {
     }
     const h=harness(file); h.send({},'sendBeacon'); await tick(); assert.equal(h.beacons.length,1);
   });
+  test(`${file}: beacon stays a beacon when a preview token is set`,async()=>{
+    const h=harness(file);h.send({},'sendBeacon',{enabled:true},{event_name:'place_order'},false,'PREVIEW');
+    assert.equal(h.beacons.length,1);await tick();assert.equal(h.requests.length,0);
+  });
   test(`${file}: JSON Client preview, keepalive and base64 remain available`,async()=>{
     const h=harness(file);h.send({},'fetchKeepalive',{enabled:false},{event_name:'ä'},true,'PREVIEW',true);await tick();
     assert.equal(h.requests[0].url,'https://ingest.example/events/ba');
