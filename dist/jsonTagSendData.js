@@ -21,7 +21,7 @@
             customHeaders = Object.fromEntries(headers.entries());
         } catch {
             // Do not log header values, which may contain credentials.
-            console.log('[JSON Tag] Invalid request settings. Check header names, values and credentials mode.');
+            console.log('[JSON Tag] Invalid request settings.');
             return false;
         }
         // helper functions
@@ -215,7 +215,6 @@
 
         async function handleResponse(response) {
             if (!response.ok) {
-                console.log('[JSON Tag] HTTP status: ' + response.status);
                 return response.status === 408 || response.status === 429 || response.status >= 500 ? null : false;
             }
             // The server has accepted the events. An unreadable response or a failing
@@ -223,7 +222,7 @@
             try {
                 pushResponseToDataLayer(await response.json(), dataLayerOptions);
             } catch (error) {
-                console.log('[JSON Tag] Response could not be pushed to the data layer.');
+                console.log(error);
             }
             return true;
         }
@@ -284,7 +283,7 @@
 
                     return await handleResponse(response);
                 } catch (error) {
-                    console.log('[JSON Tag] Request could not be sent.');
+                    console.log(error);
                     return null;
                 }
             } else {
@@ -315,7 +314,7 @@
 
                         return await handleResponse(response);
                     } catch (error) {
-                        console.log('[JSON Tag] Request could not be sent.');
+                        console.log(error);
                         return null;
                     }
                 }
@@ -375,7 +374,7 @@
 
         // start of the actual code exection logic
         if (!hasValidEndpointUrl(url)) {
-            console.log('[JSON Tag] Invalid endpoint URL detected. Please double-check the JSON Tag Settings in GTM.');
+            console.log('[JSON Tag] Invalid endpoint URL.');
             return false;
         }
         // send data
