@@ -1,5 +1,32 @@
 (function(w){
-    w.jsonTagSendData = function jsonTagSendData(url, origPayload, enableGzip, dataLayerOptions, sendMethod, cleanPayload, addCommonData, xGtmServerPreviewToken, enableBase64Fallback, batchOptions){
+    // Returned to the JSON Tag template, which warns about outdated libraries. Update it with every release.
+    const libraryVersion = '2.1.0';
+
+    w.jsonTagSendData = function jsonTagSendData(url, origPayload, enableGzip, dataLayerOptions, sendMethod, cleanPayload, addCommonData, xGtmServerPreviewToken, enableBase64Fallback, batchOptions, requestOptions){
+        // The optional last argument preserves the original positional API.
+        const options = requestOptions || {};
+        const credentials = options.credentials === undefined ? 'include' : options.credentials;
+        const addKeepaliveHeader = options.addKeepaliveHeader !== false && options.addKeepaliveHeader !== 'false';
+        let customHeaders;
+        try {
+            if (!['include', 'omit', 'same-origin'].includes(credentials)) throw new Error('Invalid credentials mode');
+            const headers = new Headers();
+            const reserved = /^(content-type|content-encoding|content-length|cookie2?|host|origin|referer|connection|accept-encoding|access-control-request-.*|transfer-encoding|set-cookie|x-gtm-server-preview|x-keepalive-request|sec-.*|proxy-.*)$/i;
+            const rows = options.headers || [];
+            if (!Array.isArray(rows)) throw new Error('Headers must be a table');
+            rows.forEach((row) => {
+                const name = String(row.name || '').trim();
+                if (!name || reserved.test(name) || headers.has(name) || row.value === undefined || row.value === null) {
+                    throw new Error('Invalid or duplicate request header');
+                }
+                headers.set(name, String(row.value));
+            });
+            customHeaders = Object.fromEntries(headers.entries());
+        } catch {
+            // Do not log header values, which may contain credentials.
+            console.log('[JSON Tag] Invalid request settings.');
+            return false;
+        }
         // helper functions
         const batchStateKey = '__jsonTagBatchState';
 
@@ -37,7 +64,11 @@
                 dataLayerOptions: dataLayerOptions || null,
                 sendMethod: sendMethod || 'fetch',
                 xGtmServerPreviewToken: xGtmServerPreviewToken || null,
-                enableBase64Fallback: enableBase64Fallback
+                enableBase64Fallback: enableBase64Fallback,
+                headers: customHeaders,
+                credentials: credentials,
+                addKeepaliveHeader: addKeepaliveHeader,
+                batch: normalizeBatchOptions(batchOptions)
             });
         };
 
@@ -135,7 +166,8 @@
         };
 
         const preparePayload = (payload) => {
-            let finalPayload = cleanPayload ? cleanEventData(payload) : payload;
+            // Queued events must not change with the original objects. cleanEventData already returns a copy.
+            let finalPayload = cleanPayload ? cleanEventData(payload) : JSON.parse(JSON.stringify(payload));
             finalPayload = addCommonData ? addCommonDataToPayload(finalPayload) : finalPayload;
             return finalPayload;
         };
@@ -185,12 +217,32 @@
             }, queue.options.delay);
         };
 
+        // The return value tells flushQueue what to do with the batch:
+        // null = put it back into the queue and retry, true (sent) or false (dropped) = done.
+        async function handleResponse(response) {
+            if (!response.ok) {
+                // Retry only errors that can be temporary: 408 (timeout), 429 (too many requests)
+                // and 5xx (server errors). Other errors, such as 400 or 403, would most likely
+                // fail again, so these events are dropped.
+                return response.status === 408 || response.status === 429 || response.status >= 500 ? null : false;
+            }
+            // The server has accepted the events. An unreadable response or a failing
+            // data layer push must not resend them.
+            try {
+                pushResponseToDataLayer(await response.json(), dataLayerOptions);
+            } catch (error) {
+                console.log(error);
+            }
+            return true;
+        }
+
         async function sendPayload(payload) {
             const isWebKit = /AppleWebKit/i.test(navigator.userAgent) && !/Chrome|OPR|Edge|SamsungBrowser|Android/i.test(navigator.userAgent); // WebKit has issues with compressionStream :/
             const isFetchKeepaliveSupported = 'keepalive' in new Request(''); // see https://gist.github.com/paulcollett/a9294ab8290626cad2e2cee9b45fa1b3
             const isNavigatorSendBeaconSupported = typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function';
 
             let post_headers = {
+                ...customHeaders,
                 'Content-Type': 'application/json'
             };
 
@@ -205,7 +257,9 @@
             let effectiveSendMethod = sendMethod || 'fetch';
 
             if (sendMethod === 'sendBeacon') {
-                if (isNavigatorSendBeaconSupported) {
+                // sendBeacon cannot set headers, so the preview token is left out. It is only a
+                // debugging aid and must not change how events are sent.
+                if (isNavigatorSendBeaconSupported && Object.keys(customHeaders).length === 0 && credentials === 'include') {
                     effectiveSendMethod = 'sendBeacon';
                 } else if (isFetchKeepaliveSupported) {
                     effectiveSendMethod = 'fetchKeepalive';
@@ -231,18 +285,12 @@
                     // fetch data
                     const response = await fetch( url, {
                         'method': 'POST',
-                        'credentials': 'include',
+                        'credentials': credentials,
                         'headers': post_headers,
                         'body': blob // send JSON gzipped
                     });
 
-                    if (!response.ok) {
-                        throw new Error('HTTP-Error! Status: ' + response.status);
-                    }
-
-                    const data = await response.json();
-                    pushResponseToDataLayer(data, dataLayerOptions);
-                    return data;
+                    return await handleResponse(response);
                 } catch (error) {
                     console.log(error);
                     return null;
@@ -253,34 +301,27 @@
                 const endpointUrl = enableGzip && enableBase64Fallback ? url + '/ba' : url; // add /ba suffix to the URL to indicate that the payload is base64 encoded
 
                 if (effectiveSendMethod === 'sendBeacon') {
-                    navigator.sendBeacon(endpointUrl, finalPayload);
-                    return true;
+                    return navigator.sendBeacon(endpointUrl, finalPayload) ? true : false;
                 } else {
                     // fetch or fetchKeepalive, uncompressed
                     try {
                         let fetchOptions = {
                             'method': 'POST',
-                            'credentials': 'include',
+                            'credentials': credentials,
                             'body': finalPayload // JSON-Body uncompressed but base64 encoded if gzip option is enabled!
                         };
 
                         if( effectiveSendMethod === 'fetchKeepalive' ){
                             // add keepalive option if fetch keepalive is selected and supported
                             fetchOptions.keepalive = true;
-                            post_headers['X-Keepalive-Request'] = 1;
+                            if (addKeepaliveHeader) post_headers['X-Keepalive-Request'] = 1;
                         }
 
                         fetchOptions.headers = post_headers;
 
                         const response = await fetch( endpointUrl, fetchOptions);
 
-                        if (!response.ok) {
-                            throw new Error('HTTP-Error! Status: ' + response.status);
-                        }
-
-                        const data = await response.json();
-                        pushResponseToDataLayer(data, dataLayerOptions);
-                        return data;
+                        return await handleResponse(response);
                     } catch (error) {
                         console.log(error);
                         return null;
@@ -342,7 +383,7 @@
 
         // start of the actual code exection logic
         if (!hasValidEndpointUrl(url)) {
-            console.log('[JSON Tag] Invalid endpoint URL detected. Please double-check the JSON Tag Settings in GTM.');
+            console.log('[JSON Tag] Invalid endpoint URL.');
             return false;
         }
         // send data
@@ -384,6 +425,7 @@
         })();
 
         // static response for JSON Tag Template callInWindow which only supports synchronous functions
-        return true;
+        // libraries before 2.1.0 return true instead
+        return libraryVersion;
     };
 })(window);
